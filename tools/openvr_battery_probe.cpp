@@ -4,6 +4,29 @@
 
 #include <openvr.h>
 
+namespace {
+
+const char* TrackingResultName(vr::ETrackingResult result) {
+    switch (result) {
+        case vr::TrackingResult_Uninitialized:
+            return "uninitialized";
+        case vr::TrackingResult_Calibrating_InProgress:
+            return "calibrating";
+        case vr::TrackingResult_Calibrating_OutOfRange:
+            return "calibrating-out-of-range";
+        case vr::TrackingResult_Running_OK:
+            return "running-ok";
+        case vr::TrackingResult_Running_OutOfRange:
+            return "running-out-of-range";
+        case vr::TrackingResult_Fallback_RotationOnly:
+            return "rotation-only";
+        default:
+            return "unknown";
+    }
+}
+
+}  // namespace
+
 int main() {
     vr::EVRInitError init_error = vr::VRInitError_None;
     vr::IVRSystem* system =
@@ -15,12 +38,14 @@ int main() {
         return 1;
     }
 
+    vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount]{};
+    system->GetDeviceToAbsoluteTrackingPose(
+        vr::TrackingUniverseStanding, 0.0F, poses, vr::k_unMaxTrackedDeviceCount);
+
     for (vr::TrackedDeviceIndex_t index = 0;
          index < vr::k_unMaxTrackedDeviceCount;
          ++index) {
-        if (!system->IsTrackedDeviceConnected(index)) {
-            continue;
-        }
+        const bool system_connected = system->IsTrackedDeviceConnected(index);
 
         vr::ETrackedPropertyError serial_error = vr::TrackedProp_Success;
         char serial_buffer[256]{};
@@ -60,6 +85,11 @@ int main() {
                   << " battery=" << std::fixed << std::setprecision(0)
                   << battery * 100.0F << "%"
                   << " battery_error=" << static_cast<int>(battery_error)
+                  << " system_connected=" << system_connected
+                  << " pose_valid=" << poses[index].bPoseIsValid
+                  << " pose_connected=" << poses[index].bDeviceIsConnected
+                  << " tracking="
+                  << TrackingResultName(poses[index].eTrackingResult)
                   << '\n';
     }
 

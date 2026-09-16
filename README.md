@@ -49,19 +49,32 @@ The packaged development driver is created under
 
 ## Development installation
 
-Register the driver using the `vrpathreg.exe` shipped with SteamVR:
+Exit SteamVR, then run the development installer from the repository root:
 
 ```powershell
-vrpathreg.exe adddriver "<repository>\build\picobatterybridge"
+.\scripts\install.ps1
 ```
 
-Remove it with:
+It copies the packaged driver to
+`%LOCALAPPDATA%\PicoBatteryBridge\picobatterybridge`, discovers the active SteamVR runtime,
+registers the driver with `vrpathreg.exe`, and verifies the registration.
+
+To uninstall, exit SteamVR and run:
 
 ```powershell
-vrpathreg.exe removedriver "<repository>\build\picobatterybridge"
+.\scripts\uninstall.ps1
 ```
 
-Restart SteamVR after registering or replacing the driver.
+Both scripts refuse to continue while `vrserver.exe` is running, preventing an
+in-use driver DLL from being replaced or removed.
+
+For portable or development installations, both scripts accept an explicit
+root directory whose final component must be `PicoBatteryBridge`:
+
+```powershell
+.\scripts\install.ps1 -InstallRoot "F:\VRTools\PicoBatteryBridge"
+.\scripts\uninstall.ps1 -InstallRoot "F:\VRTools\PicoBatteryBridge"
+```
 
 ## Disclaimer
 
