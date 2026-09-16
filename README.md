@@ -76,6 +76,25 @@ root directory whose final component must be `PicoBatteryBridge`:
 .\scripts\uninstall.ps1 -InstallRoot "F:\VRTools\PicoBatteryBridge"
 ```
 
+## Release package
+
+Build a distributable ZIP after compiling the Release configuration:
+
+```powershell
+.\scripts\package.ps1
+```
+
+The archive is written to `dist/PicoBatteryBridge-v0.1.0.zip`. It contains the
+driver, double-clickable `Install.cmd` and `Uninstall.cmd` launchers, the
+PowerShell scripts, and English and Chinese documentation.
+
+See [README.zh-CN.md](README.zh-CN.md) for end-user installation,
+uninstallation, and manual cleanup instructions. Manual cleanup removes the
+driver registration with SteamVR's `vrpathreg.exe` before deleting the exact
+PicoBatteryBridge installation directory. Do not delete the complete
+`openvrpaths.vrpath` file because it also records SteamVR and other external
+drivers.
+
 ## Disclaimer
 
 PicoBatteryBridge is an independent, unofficial project and is not affiliated with or endorsed by PICO or Valve.

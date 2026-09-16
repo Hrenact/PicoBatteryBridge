@@ -47,8 +47,20 @@ if (-not [string]::Equals(
     throw "InstallRoot must be a non-root directory named PicoBatteryBridge: $installRootFullPath"
 }
 $destination = Join-Path $installRootFullPath 'picobatterybridge'
+$destinationFullPath = [System.IO.Path]::GetFullPath($destination)
 
 $registeredPaths = @($openVrPaths.external_drivers | Where-Object {
+    try {
+        if ([string]::Equals(
+                [System.IO.Path]::GetFullPath($_),
+                $destinationFullPath,
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    } catch {
+        return $false
+    }
+
     $candidateManifest = Join-Path $_ 'driver.vrdrivermanifest'
     if (-not (Test-Path -LiteralPath $candidateManifest -PathType Leaf)) {
         return $false
@@ -60,7 +72,7 @@ $registeredPaths = @($openVrPaths.external_drivers | Where-Object {
     } catch {
         return $false
     }
-})
+} | Sort-Object -Unique)
 foreach ($registeredPath in $registeredPaths) {
     & $vrPathReg removedriver $registeredPath
     if ($LASTEXITCODE -ne 0) {
@@ -80,6 +92,9 @@ if ((Test-Path -LiteralPath $legacyDestinationFullPath -PathType Container) -and
     Remove-Item -LiteralPath $legacyDestinationFullPath -Recurse -Force
 }
 
+if (Test-Path -LiteralPath $destination -PathType Container) {
+    Remove-Item -LiteralPath $destination -Recurse -Force
+}
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 Copy-Item -LiteralPath $manifestPath -Destination $destination -Force
 New-Item -ItemType Directory -Path (Join-Path $destination 'bin\win64') -Force |
@@ -94,7 +109,6 @@ if ($LASTEXITCODE -ne 0) {
 
 $verifiedRegistry = Get-Content -LiteralPath $openVrPathsFile -Raw |
     ConvertFrom-Json
-$destinationFullPath = [System.IO.Path]::GetFullPath($destination)
 $verifiedPaths = @($verifiedRegistry.external_drivers | Where-Object {
     [string]::Equals(
         [System.IO.Path]::GetFullPath($_),

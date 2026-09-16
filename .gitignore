@@ -2,6 +2,7 @@
 build/
 build-*/
 out/
+dist/
 bin/
 obj/
 
