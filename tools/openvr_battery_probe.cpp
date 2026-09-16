@@ -78,6 +78,12 @@ int main() {
             vr::Prop_DeviceBatteryPercentage_Float,
             &battery_error);
 
+        vr::ETrackedPropertyError charging_error = vr::TrackedProp_Success;
+        const bool charging = system->GetBoolTrackedDeviceProperty(
+            index,
+            vr::Prop_DeviceIsCharging_Bool,
+            &charging_error);
+
         std::cout << serial
                   << " index=" << index
                   << " provides=" << std::boolalpha << provides
@@ -85,6 +91,8 @@ int main() {
                   << " battery=" << std::fixed << std::setprecision(0)
                   << battery * 100.0F << "%"
                   << " battery_error=" << static_cast<int>(battery_error)
+                  << " charging=" << charging
+                  << " charging_error=" << static_cast<int>(charging_error)
                   << " system_connected=" << system_connected
                   << " pose_valid=" << poses[index].bPoseIsValid
                   << " pose_connected=" << poses[index].bDeviceIsConnected
