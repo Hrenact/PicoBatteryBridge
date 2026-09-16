@@ -17,6 +17,13 @@ endif()
 set(DRIVER_NAME picobatterybridge)
 set(DRIVER_PACKAGE_DIR "${CMAKE_BINARY_DIR}/${DRIVER_NAME}")
 
+add_library(pico_battery_source STATIC
+    src/battery_log_reader.cpp
+    src/battery_log_reader.h
+)
+target_compile_features(pico_battery_source PUBLIC cxx_std_17)
+target_include_directories(pico_battery_source PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
 add_library(driver_picobatterybridge SHARED
     src/device_provider.cpp
     src/device_provider.h
@@ -26,7 +33,7 @@ add_library(driver_picobatterybridge SHARED
 target_compile_features(driver_picobatterybridge PRIVATE cxx_std_17)
 target_compile_definitions(driver_picobatterybridge PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(driver_picobatterybridge PRIVATE "${OPENVR_INCLUDE_DIR}")
-target_link_libraries(driver_picobatterybridge PRIVATE "${OPENVR_LIBRARY}")
+target_link_libraries(driver_picobatterybridge PRIVATE pico_battery_source "${OPENVR_LIBRARY}")
 
 set_target_properties(driver_picobatterybridge PROPERTIES
     OUTPUT_NAME "driver_${DRIVER_NAME}"
@@ -56,3 +63,15 @@ add_custom_command(TARGET openvr_battery_probe POST_BUILD
             "$<TARGET_FILE_DIR:openvr_battery_probe>/openvr_api.dll"
     VERBATIM
 )
+
+add_executable(pico_log_probe tools/pico_log_probe.cpp)
+target_link_libraries(pico_log_probe PRIVATE pico_battery_source)
+set_target_properties(pico_log_probe PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/tools"
+)
+
+enable_testing()
+add_executable(battery_log_reader_test tests/battery_log_reader_test.cpp)
+target_link_libraries(battery_log_reader_test PRIVATE pico_battery_source)
+add_test(NAME battery_log_reader_test COMMAND battery_log_reader_test)
