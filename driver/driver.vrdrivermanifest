@@ -1,0 +1,7 @@
+{
+  "alwaysActivate": true,
+  "name": "picobatterybridge",
+  "directory": "",
+  "resourceOnly": false,
+  "hmd_presence": []
+}
