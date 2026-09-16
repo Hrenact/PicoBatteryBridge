@@ -64,6 +64,8 @@ Copy-Item -LiteralPath (Join-Path $repositoryRoot 'README.md') `
     -Destination $stagingRoot -Force
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'README.zh-CN.md') `
     -Destination $stagingRoot -Force
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') `
+    -Destination $stagingRoot -Force
 
 Compress-Archive -LiteralPath $stagingRoot -DestinationPath $zipPath `
     -CompressionLevel Optimal

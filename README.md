@@ -98,3 +98,7 @@ drivers.
 ## Disclaimer
 
 PicoBatteryBridge is an independent, unofficial project and is not affiliated with or endorsed by PICO or Valve.
+
+## License
+
+PicoBatteryBridge is released under the [MIT License](LICENSE).

@@ -74,3 +74,7 @@ Remove-Item -LiteralPath "$env:LOCALAPPDATA\PicoBatteryBridge" -Recurse -Force
 ## 免责声明
 
 本项目与 PICO 或 Valve 没有关联，也未获得其认可。
+
+## 许可证
+
+PicoBatteryBridge 使用 [MIT 许可证](LICENSE)发布。
