@@ -36,10 +36,15 @@ bool NearlyEqual(float left, float right) {
 
 vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* driver_context) {
     VR_INIT_SERVER_DRIVER_CONTEXT(driver_context);
-    const auto log_path = BatteryLogReader::DefaultLogPath();
-    log_reader_ = std::make_unique<BatteryLogReader>(log_path);
+    const auto base_directory = BatteryLogReader::DefaultBaseDirectory();
+    log_reader_ = std::make_unique<BatteryLogReader>(base_directory);
     next_poll_ = std::chrono::steady_clock::now();
-    Log("initialized real-time battery bridge; source=" + log_path.u8string());
+    Log("initialized real-time battery bridge; searching PICO Connect logs under " +
+        base_directory.u8string());
+    for (const auto& directory :
+         BatteryLogReader::DiscoverLogDirectories(base_directory)) {
+        Log("watching " + directory.u8string());
+    }
     return vr::VRInitError_None;
 }
 
@@ -69,6 +74,13 @@ void DeviceProvider::RunFrame() {
         Log("battery source unavailable: " + last_reader_error_);
     } else if (log_reader_->last_error().empty()) {
         last_reader_error_.clear();
+    }
+    if (log_reader_->latest() &&
+        log_reader_->latest()->source != last_source_) {
+        // Visible in vrserver.txt, so a future PICO Connect update that moves
+        // the event again can be diagnosed from the log alone.
+        last_source_ = log_reader_->latest()->source;
+        Log("battery source: " + last_source_.u8string());
     }
 
     const bool fresh = log_reader_->IsFresh(kMaximumEventAge);
@@ -111,9 +123,7 @@ void DeviceProvider::ScanAndApply(const PicoBatterySnapshot& snapshot) {
 
         const PicoBatteryValue* battery = FindBattery(snapshot, serial);
         if (battery != nullptr && battery->active) {
-            ApplyBattery(serial,
-                         container,
-                         static_cast<float>(battery->percentage) / 100.0F);
+            ApplyBattery(serial, container, *battery);
         } else {
             const auto state = devices_.find(serial);
             if (state != devices_.end()) {
@@ -125,7 +135,7 @@ void DeviceProvider::ScanAndApply(const PicoBatterySnapshot& snapshot) {
 
 void DeviceProvider::ApplyBattery(const std::string& serial,
                                   vr::PropertyContainerHandle_t container,
-                                  float percentage) {
+                                  const PicoBatteryValue& battery) {
     auto [iterator, inserted] = devices_.try_emplace(serial);
     DeviceState& state = iterator->second;
 
@@ -150,6 +160,11 @@ void DeviceProvider::ApplyBattery(const std::string& serial,
         state.battery_percentage.was_set =
             (percentage_error == vr::TrackedProp_Success);
 
+        vr::ETrackedPropertyError charging_error = vr::TrackedProp_Success;
+        state.charging.bool_value = vr::VRProperties()->GetBoolProperty(
+            container, vr::Prop_DeviceIsCharging_Bool, &charging_error);
+        state.charging.was_set = (charging_error == vr::TrackedProp_Success);
+
         state.native_battery_support =
             state.provides_battery.was_set &&
             state.provides_battery.bool_value &&
@@ -165,29 +180,63 @@ void DeviceProvider::ApplyBattery(const std::string& serial,
         }
     }
 
-    if (state.native_battery_support ||
-        NearlyEqual(state.last_written_percentage, percentage)) {
+    // PICO Connect does not transmit charging state, so infer it: a rising
+    // percentage means charging, a falling one means discharging, and a
+    // steady value keeps the previous state.
+    const float percentage =
+        std::clamp(static_cast<float>(battery.percentage) / 100.0F, 0.0F, 1.0F);
+    if (state.last_seen_percentage >= 0) {
+        if (battery.percentage > state.last_seen_percentage) {
+            state.charging_state = true;
+        } else if (battery.percentage < state.last_seen_percentage) {
+            state.charging_state = false;
+        }
+    }
+    state.last_seen_percentage = battery.percentage;
+
+    if (state.native_battery_support) {
         return;
     }
 
-    percentage = std::clamp(percentage, 0.0F, 1.0F);
-    const auto provides_error = vr::VRProperties()->SetBoolProperty(
-        container, vr::Prop_DeviceProvidesBatteryStatus_Bool, true);
-    const auto percentage_error = vr::VRProperties()->SetFloatProperty(
-        container, vr::Prop_DeviceBatteryPercentage_Float, percentage);
+    const bool battery_changed =
+        !NearlyEqual(state.last_written_percentage, percentage);
+    const bool charging_changed = state.last_written_charging != state.charging_state;
+    if (!battery_changed && !charging_changed) {
+        return;
+    }
+
+    vr::ETrackedPropertyError provides_error = vr::TrackedProp_Success;
+    vr::ETrackedPropertyError percentage_error = vr::TrackedProp_Success;
+    vr::ETrackedPropertyError charging_error = vr::TrackedProp_Success;
+    if (battery_changed) {
+        provides_error = vr::VRProperties()->SetBoolProperty(
+            container, vr::Prop_DeviceProvidesBatteryStatus_Bool, true);
+        percentage_error = vr::VRProperties()->SetFloatProperty(
+            container, vr::Prop_DeviceBatteryPercentage_Float, percentage);
+    }
+    if (charging_changed) {
+        charging_error = vr::VRProperties()->SetBoolProperty(
+            container, vr::Prop_DeviceIsCharging_Bool, state.charging_state);
+    }
 
     if (provides_error == vr::TrackedProp_Success &&
-        percentage_error == vr::TrackedProp_Success) {
+        percentage_error == vr::TrackedProp_Success &&
+        charging_error == vr::TrackedProp_Success) {
         state.last_written_percentage = percentage;
+        state.last_written_charging = state.charging_state;
+        state.charging_written = state.charging_written || charging_changed;
         std::ostringstream stream;
         stream << "set " << serial << " battery to "
-               << static_cast<int>(percentage * 100.0F + 0.5F) << "%";
+               << static_cast<int>(percentage * 100.0F + 0.5F) << "%"
+               << " charging=" << (state.charging_state ? "true" : "false")
+               << " (inferred)";
         Log(stream.str());
     } else {
         std::ostringstream stream;
         stream << "failed to set " << serial << " battery; errors="
                << static_cast<int>(provides_error) << ","
-               << static_cast<int>(percentage_error);
+               << static_cast<int>(percentage_error) << ","
+               << static_cast<int>(charging_error);
         Log(stream.str());
     }
 }
@@ -233,7 +282,20 @@ void DeviceProvider::RestoreDevice(const std::string& serial,
             state.container, vr::Prop_DeviceProvidesBatteryStatus_Bool);
     }
 
+    if (state.charging.was_set) {
+        vr::VRProperties()->SetBoolProperty(
+            state.container,
+            vr::Prop_DeviceIsCharging_Bool,
+            state.charging.bool_value);
+    } else if (state.charging_written) {
+        vr::VRProperties()->EraseProperty(
+            state.container, vr::Prop_DeviceIsCharging_Bool);
+    }
+
     state.last_written_percentage = -1.0F;
+    state.last_written_charging = false;
+    state.charging_written = false;
+    state.last_seen_percentage = -1;
     Log("restored original properties for " + serial);
 }
 
