@@ -75,3 +75,12 @@ enable_testing()
 add_executable(battery_log_reader_test tests/battery_log_reader_test.cpp)
 target_link_libraries(battery_log_reader_test PRIVATE pico_battery_source)
 add_test(NAME battery_log_reader_test COMMAND battery_log_reader_test)
+
+# Loads the built driver the way vrserver does and checks the properties it
+# writes, so the whole bridge is tested without a running SteamVR.
+add_executable(driver_host_test tools/driver_host_test.cpp)
+target_compile_features(driver_host_test PRIVATE cxx_std_17)
+target_compile_definitions(driver_host_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_include_directories(driver_host_test PRIVATE "${OPENVR_INCLUDE_DIR}")
+add_test(NAME driver_host_test COMMAND driver_host_test
+    "$<TARGET_FILE:driver_picobatterybridge>")
